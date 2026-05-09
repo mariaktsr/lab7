@@ -28,6 +28,10 @@ public enum CommandType implements Serializable {
     INSERT_AT,
     UPDATE,
 
+    //Команды аутентификации
+    LOGIN,
+    REGISTER,
+
     GET_COMMANDS_METADATA,
 
     //Команды, доступные ТОЛЬКО серверу

@@ -1,20 +1,22 @@
 package server.handler.command.onearg;
 
+import common.model.HumanBeing;
 import common.request.Request;
 import common.response.Response;
-import server.handler.CollectionManager;
+import server.handler.ICollectionManager;
 import server.handler.command.Command;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
-//Команда фильтрации элементов по подстроке в имени.
+//Команда фильтрации элементов по подстроке в имени
 
 public class FilterContainsNameCommand implements Command {
 
-    private final CollectionManager collectionManager;
+    private final ICollectionManager manager;
 
-    public FilterContainsNameCommand(CollectionManager collectionManager) {
-        this.collectionManager = collectionManager;
+    public FilterContainsNameCommand(ICollectionManager manager) {
+        this.manager = manager;
     }
 
     @Override
@@ -26,15 +28,15 @@ public class FilterContainsNameCommand implements Command {
         }
 
         String substring = args[0];
-        List<common.model.HumanBeing> result = collectionManager.filterContainsName(substring);
+        List<common.model.HumanBeing> result = manager.filterContainsName(substring);
 
         if (result.isEmpty()) {
             return Response.success("Элементы с именем, содержащим '" + substring + "', не найдены");
         }
 
         String output = result.stream()
-                .map(common.model.HumanBeing::toString)
-                .collect(java.util.stream.Collectors.joining("\n"));
+                .map(HumanBeing::toString)
+                .collect(Collectors.joining("\n"));
 
         return Response.success(output);
     }

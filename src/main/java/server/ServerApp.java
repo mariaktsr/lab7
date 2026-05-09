@@ -2,65 +2,59 @@ package server;
 
 import server.config.ServerConfig;
 import server.console.ServerConsole;
+import server.db.DatabaseManager;
 import server.handler.CollectionManager;
 import server.handler.CommandHandler;
-import server.handler.FileManager;
 import server.network.ConnectionAcceptor;
-import server.util.ShutdownHook;
 
-import java.io.IOException;
+import java.sql.SQLException;
 import java.util.List;
 
 //Точка входа серверного приложения
 
 public class ServerApp {
 
-    private static CollectionManager collectionManager;
-    private static FileManager fileManager;
-
     public static void main(String[] args) {
-        System.out.println("SERVER APPLICATION - LAB 6");
+        System.out.println("SERVER APPLICATION - LAB 7");
 
         try {
             ServerConfig config = new ServerConfig();
-            System.out.println("Конфигурация загружена");
-            System.out.println("Файл: " + config.getFileName());
-            System.out.println("Порт: " + config.getPort());
+            System.out.println("Конфигурация загружена: порт " + config.getPort());
 
-            fileManager = new FileManager(config.getFileName());
-            collectionManager = new CollectionManager();
+            String dbHost = System.getenv("DB_HOST") != null ? System.getenv("DB_HOST") : "localhost";
+            String dbName = System.getenv("DB_NAME") != null ? System.getenv("DB_NAME") : "studs";
+            String dbUser = System.getenv("DB_USER") != null ? System.getenv("DB_USER") : "postgres";
+            String dbPass = System.getenv("DB_PASS") != null ? System.getenv("DB_PASS") : "newpass123";
 
-            List<common.model.HumanBeing> loaded = fileManager.load();
-            loaded.forEach(collectionManager::add);
+            DatabaseManager dbManager = new DatabaseManager(dbHost, dbName, dbUser, dbPass);
 
-            collectionManager.initializeIdGenerator(loaded);
+            System.out.println("Инициализация базы данных...");
+            dbManager.init();
+
+            CollectionManager collectionManager = new CollectionManager();
+
+            System.out.println("Загрузка данных из БД в память...");
+            List<common.model.HumanBeing> loaded = dbManager.loadAll();
+            collectionManager.loadFromDatabase(loaded);
             System.out.println("Загружено элементов: " + loaded.size());
-            System.out.println("Следующий ID: " + (loaded.size() > 0 ?
-                    loaded.stream().mapToLong(common.model.HumanBeing::getId).max().orElse(0) + 1 : 1));
 
-            CommandHandler commandHandler = new CommandHandler(collectionManager, fileManager);
+            CommandHandler commandHandler = new CommandHandler(collectionManager, dbManager);
 
-            //Запуск серверной консоли в отдельном потоке
             Thread consoleThread = new Thread(new ServerConsole(commandHandler));
-            consoleThread.setDaemon(true); //Завершится вместе с основным потоком
+            consoleThread.setDaemon(true);
             consoleThread.start();
 
-            ShutdownHook.register(collectionManager, fileManager);
+            System.out.println("\nСервер готов к работе. Ожидание подключений на порту " + config.getPort() + "...");
 
-            System.out.println("\nЗапуск сетевого сервера...");
             ConnectionAcceptor acceptor = new ConnectionAcceptor(config.getPort(), commandHandler);
             acceptor.run();
 
-        } catch (IllegalStateException e) {
-            System.err.println("Ошибка конфигурации: " + e.getMessage());
-            System.err.println("Убедитесь, что переменная окружения HUMAN_BEING_FILE задана");
-            System.exit(1);
-        } catch (IOException e) {
-            System.err.println("Ошибка ввода-вывода: " + e.getMessage());
+        } catch (SQLException e) {
+            System.err.println("Ошибка работы с базой данных: " + e.getMessage());
             e.printStackTrace();
             System.exit(1);
         } catch (Exception e) {
-            System.err.println("Неожиданная ошибка: " + e.getMessage());
+            System.err.println("Неожиданная ошибка запуска сервера: " + e.getMessage());
             e.printStackTrace();
             System.exit(1);
         }

@@ -2,16 +2,16 @@ package server.handler.command.noarg;
 
 import common.request.Request;
 import common.response.Response;
-import server.handler.CollectionManager;
+import server.handler.ICollectionManager;
 import server.handler.command.Command;
 
 //Команда очистки коллекции
 
 public class ClearCommand implements Command {
 
-    private final CollectionManager manager;
+    private final ICollectionManager manager;
 
-    public ClearCommand(CollectionManager manager) {
+    public ClearCommand(ICollectionManager manager) {
         this.manager = manager;
     }
 

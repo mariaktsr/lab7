@@ -17,7 +17,7 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-// Выполняет скрипты из файлов, используя динамические метаданные от сервера
+//Выполняет скрипты из файлов, используя динамические метаданные от сервера
 
 public class ScriptExecutor {
 
@@ -26,7 +26,7 @@ public class ScriptExecutor {
     private final ResponseHandler responseHandler;
     private final DynamicValidationFactory validationFactory;
 
-    // Защита от рекурсивных вызовов
+    //Защита от рекурсивных вызовов
     private final Deque<String> scriptStack = new ArrayDeque<>();
     private static final int MAX_SCRIPT_DEPTH = 5;
 
@@ -92,7 +92,7 @@ public class ScriptExecutor {
         }
     }
 
-    // Выполняет одну команду из скрипта с использованием динамических метаданных
+    //Выполняет одну команду из скрипта с использованием динамических метаданных
     private void executeCommand(String line) {
         String[] tokens = line.split("\\s+", 2);
         String cmdName = tokens[0].toLowerCase();
@@ -124,7 +124,12 @@ public class ScriptExecutor {
             return;
         }
 
-        //подготовка аргументов и динамическая валидация
+        //проверка авторизации перед выполнением команд от имени пользователя
+        if (consoleReader.getCurrentUser() == null) {
+            System.err.println("Скрипт требует авторизации. Выполните 'login' перед запуском скрипта.");
+            return;
+        }
+
         String[] args = tokens.length > 1 ? new String[]{tokens[1]} : new String[0];
 
         Validation<String[]> validator = validationFactory.createValidator(desc);
@@ -139,8 +144,7 @@ public class ScriptExecutor {
         try {
             type = CommandType.valueOf(cmdName.toUpperCase());
         } catch (IllegalArgumentException e) {
-            System.err.println("Команда '" + cmdName + "' отсутствует в клиентском enum. " +
-                    "Для работы через скрипт обновите клиент или добавьте команду в CommandType.");
+            System.err.println("Команда '" + cmdName + "' отсутствует в клиентском enum.");
             return;
         }
 
@@ -160,10 +164,11 @@ public class ScriptExecutor {
                 }
 
                 System.out.println("  [Скрипт] Ввод данных элемента:");
-                HumanBeing human = consoleReader.getInputHelper().readHumanBeing(existingId);
-                sendAndHandle(new Request(type, args, human));
+                //передаём текущего авторизованного пользователя
+                HumanBeing human = consoleReader.getInputHelper().readHumanBeing(existingId, consoleReader.getCurrentUser());
+                sendAndHandle(new Request(type, args, human, consoleReader.getCurrentUser()));
             } else {
-                sendAndHandle(new Request(type, args));
+                sendAndHandle(new Request(type, args, null, consoleReader.getCurrentUser()));
             }
         } catch (NumberFormatException e) {
             System.err.println("Ошибка парсинга аргумента в скрипте: " + e.getMessage());

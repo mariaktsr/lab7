@@ -2,37 +2,35 @@ package server.handler.command.noarg;
 
 import common.request.Request;
 import common.response.Response;
-import server.handler.CollectionManager;
-import server.handler.FileManager;
+import server.db.DatabaseManager;
+import server.handler.ICollectionManager;
 import server.handler.command.Command;
-
-import java.io.IOException;
 
 //Команда сохранения коллекции в файл
 //(доступна ТОЛЬКО на сервере)
 
 public class SaveServerCommand implements Command {
 
-    private final CollectionManager manager;
-    private final FileManager fileManager;
+    private final ICollectionManager manager;
+    private final DatabaseManager dbManager;
 
-    public SaveServerCommand(CollectionManager manager, FileManager fileManager) {
+    public SaveServerCommand(ICollectionManager manager, DatabaseManager dbManager) {
         this.manager = manager;
-        this.fileManager = fileManager;
+        this.dbManager = dbManager;
     }
 
     @Override
     public Response execute(Request request) {
         try {
-            fileManager.save(manager.getCollection());
-            return Response.success("Коллекция сохранена в файл: " + fileManager.getFileName());
-        } catch (IOException e) {
+            dbManager.saveAllToDatabase(manager.getCollection());
+            return Response.success("Коллекция сохранена в БД");
+        } catch (Exception e) {
             return Response.error("Ошибка при сохранении: " + e.getMessage());
         }
     }
 
     @Override
     public String getDescription() {
-        return "сохранить коллекцию в файл (только сервер)";
+        return "сохранить коллекцию в базу данных (только для сервера)";
     }
 }

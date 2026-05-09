@@ -1,24 +1,26 @@
 package server.handler.command.noarg;
 
+import common.model.HumanBeing;
 import common.request.Request;
 import common.response.Response;
-import server.handler.CollectionManager;
+import server.handler.ICollectionManager;
 import server.handler.command.Command;
+
+import java.util.List;
 
 //Команда вывода суммы значений поля impactSpeed
 
 public class SumOfImpactSpeedCommand implements Command {
 
-    private final CollectionManager manager;
+    private final ICollectionManager manager;
 
-    public SumOfImpactSpeedCommand(CollectionManager manager) {
+    public SumOfImpactSpeedCommand(ICollectionManager manager) {
         this.manager = manager;
     }
 
     @Override
     public Response execute(Request request) {
-        long sum = manager.sumOfImpactSpeed();
-        return Response.success("Сумма значений impactSpeed: " + sum);
+        return Response.success(manager.getSumOfImpactSpeed());
     }
 
     @Override

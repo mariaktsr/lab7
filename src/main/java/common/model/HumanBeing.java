@@ -18,6 +18,7 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
     private WeaponType weaponType; //Поле не может быть null
     private Mood mood; //Поле не может быть null
     private Car car; //Поле может быть null
+    private User owner; //Поле не может быть null, пользователь, создавший объект
 
     public HumanBeing() {
     }
@@ -25,7 +26,7 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
     //Конструктор для нового элемента (создаётся на клиенте)
     public HumanBeing(String name, Coordinates coordinates,
                       Boolean realHero, boolean hasToothpick, Long impactSpeed,
-                      WeaponType weaponType, Mood mood, Car car) {
+                      WeaponType weaponType, Mood mood, Car car, User owner) {
         this.id = null;
         this.creationDate = null;
         setName(name);
@@ -36,12 +37,13 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
         setWeaponType(weaponType);
         setMood(mood);
         setCar(car);
+        setOwner(owner);
     }
 
     //Конструктор для существующего элемента
     public HumanBeing(Long id, String name, Coordinates coordinates, ZonedDateTime creationDate,
                       Boolean realHero, boolean hasToothpick, Long impactSpeed,
-                      WeaponType weaponType, Mood mood, Car car) {
+                      WeaponType weaponType, Mood mood, Car car, User owner) {
         setId(id);
         setName(name);
         setCoordinates(coordinates);
@@ -52,6 +54,7 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
         setWeaponType(weaponType);
         setMood(mood);
         setCar(car);
+        setOwner(owner);
     }
 
     public Long getId() {
@@ -83,6 +86,9 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
     }
     public Car getCar() {
         return car;
+    }
+    public User getOwner() {
+        return owner;
     }
 
     public void setId(Long id) {
@@ -136,6 +142,12 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
     public void setCar(Car car) {
         this.car = car;
     }
+    public void setOwner(User owner) {
+        if (owner == null) {
+            throw new IllegalArgumentException("Владелец объекта не может быть null");
+        }
+        this.owner = owner;
+    }
 
     @Override
     public int compareTo(HumanBeing other) {
@@ -171,6 +183,7 @@ public class HumanBeing implements Comparable<HumanBeing>, Serializable {
                 ", weaponType=" + weaponType +
                 ", mood=" + mood +
                 ", car=" + car +
+                ", owner=" + owner +
                 '}';
     }
 }

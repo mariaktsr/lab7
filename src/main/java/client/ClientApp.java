@@ -41,7 +41,7 @@ public class ClientApp {
         System.out.println("Сервер: " + host + ":" + port);
 
         NetworkClient networkClient = new NetworkClient(host, port);
-        ConsoleReader consoleReader = new ConsoleReader(new Scanner(System.in));
+        ConsoleReader consoleReader = new ConsoleReader(new Scanner(System.in), networkClient);
         ResponseHandler responseHandler = new ResponseHandler();
         ScriptExecutor scriptExecutor = new ScriptExecutor(consoleReader, networkClient, responseHandler);
 
@@ -58,6 +58,7 @@ public class ClientApp {
             System.err.println("Не удалось получить метаданные от сервера. Динамическая валидация недоступна");
         }
 
+        System.out.println("Введите 'login' для входа или 'register' для регистрации");
         System.out.println("Введите 'help' для списка команд");
         System.out.println("Введите 'exit' для завершения\n");
 

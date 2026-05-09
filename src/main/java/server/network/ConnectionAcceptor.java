@@ -6,187 +6,109 @@ import server.handler.CommandHandler;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.nio.channels.*;
-import java.util.Iterator;
-import java.util.Set;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
+import java.util.concurrent.ForkJoinPool;
 
-//Модуль приёма подключений клиентов
-//(использует неблокирующий режим через Selector и ServerSocketChannel)
+//Модуль приёма подключений и маршрутизации запросов
+//Реализует многопоточную архитектуру:
+//1. Чтение запроса -> новый Thread
+//2. Обработка запроса -> ForkJoinPool
+//3. Отправка ответа -> новый Thread
+public class ConnectionAcceptor implements Runnable {
 
-public class  ConnectionAcceptor {
-
-    private final ServerSocketChannel serverChannel;
-    private final Selector selector;
+    private final int port;
     private final CommandHandler commandHandler;
     private final RequestReader requestReader;
     private final ResponseSender responseSender;
 
+    //Пул для обработки бизнес-логики команд
+    private final ForkJoinPool processingPool = new ForkJoinPool();
     private volatile boolean running = true;
 
-    //Создаёт акцептор подключений на указанном порту
-
-    public ConnectionAcceptor(int port, CommandHandler commandHandler) throws IOException {
+    public ConnectionAcceptor(int port, CommandHandler commandHandler) {
+        this.port = port;
         this.commandHandler = commandHandler;
         this.requestReader = new RequestReader();
         this.responseSender = new ResponseSender();
-
-        //Создание и настройка серверного канала
-        this.serverChannel = ServerSocketChannel.open();
-        this.serverChannel.configureBlocking(false); // Неблокирующий режим
-        this.serverChannel.bind(new InetSocketAddress(port));
-
-        //Создание селектора и регистрация канала
-        this.selector = Selector.open();
-        this.serverChannel.register(selector, SelectionKey.OP_ACCEPT);
-
-        System.out.println("Сервер запущен на порту " + port);
     }
 
-    //Запускает главный цикл обработки событий
-    //Работает в однопоточном режиме
+    @Override
     public void run() {
-        System.out.println("Ожидание подключений клиентов...");
+        try (ServerSocketChannel serverChannel = ServerSocketChannel.open()) {
+            serverChannel.bind(new InetSocketAddress(port));
+            System.out.println("Сервер запущен на порту " + port);
 
-        while (running) {
-            try {
-                // Блокируется, пока не появится событие
-                int readyChannels = selector.select();
+            while (running) {
+                SocketChannel clientChannel = serverChannel.accept();
+                if (clientChannel == null) continue;
 
-                if (readyChannels == 0) {
-                    continue;
-                }
+                System.out.println("Подключён клиент: " + clientChannel.getRemoteAddress());
 
-                // Получаем набор готовых ключей
-                Set<SelectionKey> selectedKeys = selector.selectedKeys();
-                Iterator<SelectionKey> keyIterator = selectedKeys.iterator();
-
-                while (keyIterator.hasNext()) {
-                    SelectionKey key = keyIterator.next();
-                    keyIterator.remove(); // Обязательно удаляем из набора
-
-                    if (!key.isValid()) {
-                        continue;
-                    }
-
-                    try {
-                        if (key.isAcceptable()) {
-                            handleAccept(key);
-                        } else if (key.isReadable()) {
-                            handleRead(key);
-                        } else if (key.isWritable()) {
-                            handleWrite(key);
-                        }
-                    } catch (CancelledKeyException e) {
-                        // Клиент отключился, ключ отменён
-                        cleanupKey(key);
-                    } catch (IOException e) {
-                        System.err.println("Ошибка обработки ключа: " + e.getMessage());
-                        cleanupKey(key);
-                    }
-                }
-
-            } catch (IOException e) {
-                if (running) {
-                    System.err.println("Ошибка селектора: " + e.getMessage());
-                }
+                //многопоточное чтение -> создание нового потока
+                new Thread(() -> handleClientLifecycle(clientChannel),
+                        "Reader-" + clientChannel.getRemoteAddress()).start();
+            }
+        } catch (IOException e) {
+            if (running) {
+                System.err.println("Ошибка серверного сокета: " + e.getMessage());
             }
         }
-
-        shutdown();
     }
 
-    //Обрабатывает новое подключение клиента
-    private void handleAccept(SelectionKey key) throws IOException {
-        ServerSocketChannel serverChannel = (ServerSocketChannel) key.channel();
-        SocketChannel clientChannel = serverChannel.accept();
-
-        if (clientChannel != null) {
-            clientChannel.configureBlocking(false); //  Неблокирующий режим
-            clientChannel.register(selector, SelectionKey.OP_READ);
-
-            System.out.println("Подключён клиент: " + clientChannel.getRemoteAddress());
-        }
-    }
-
-    //Обрабатывает чтение запроса от клиента
-    private void handleRead(SelectionKey key) throws IOException {
-        SocketChannel clientChannel = (SocketChannel) key.channel();
-
-        // Чтение и десериализация запроса
-        Request request = requestReader.read(clientChannel);
-
-        if (request == null) {
-            // Клиент закрыл соединение
-            System.out.println("Клиент отключился: " + clientChannel.getRemoteAddress());
-            cleanupKey(key);
-            return;
-        }
-
-        System.out.println("Получен запрос: " + request.getCommandType());
-
-        // Обработка команды (false = не с серверной консоли)
-        Response response = commandHandler.handle(request, false);
-
-        // Подготовка ответа к отправке
-        key.attach(response);
-        key.interestOps(SelectionKey.OP_WRITE);
-    }
-
-    //Обрабатывает отправку ответа клиенту
-    private void handleWrite(SelectionKey key) throws IOException {
-        SocketChannel clientChannel = (SocketChannel) key.channel();
-        Response response = (Response) key.attachment();
-
-        if (response != null) {
-            responseSender.send(clientChannel, response);
-            System.out.println("Отправлен ответ: " + (response.isSuccess() ? "OK" : "ERROR"));
-        }
-
-        // Возвращаем интерес к чтению
-        key.interestOps(SelectionKey.OP_READ);
-        key.attach(null);
-    }
-
-    //Очищает ресурсы ключа селектора
-    private void cleanupKey(SelectionKey key) {
+    //Жизненный цикл клиента: чтение -> постановка в очередь обработки -> ожидание отправки
+    private void handleClientLifecycle(SocketChannel clientChannel) {
         try {
-            SocketChannel channel = (SocketChannel) key.channel();
+            // В потоке чтения можно переключить канал в блокирующий режим для надёжности
+            clientChannel.configureBlocking(true);
+
+            while (running && clientChannel.isOpen()) {
+                Request request = requestReader.read(clientChannel);
+                if (request == null) break; //клиент закрыл соединение
+
+                System.out.println("Получен запрос: " + request.getCommandType() + " от " + clientChannel.getRemoteAddress());
+
+                //обработка запроса через ForkJoinPool
+                processingPool.submit(() -> {
+                    try {
+                        Response response = commandHandler.handle(request, false);
+
+                        //отправка ответа -> создание нового потока
+                        new Thread(() -> {
+                            try {
+                                responseSender.send(clientChannel, response);
+                                System.out.println("Ответ успешно отправлен");
+                            } catch (IOException e) {
+                                System.err.println("Ошибка отправки ответа: " + e.getMessage());
+                            }
+                        }, "Writer-" + System.currentTimeMillis()).start();
+
+                    } catch (Exception e) {
+                        System.err.println("Ошибка обработки команды: " + e.getMessage());
+                        e.printStackTrace();
+                    }
+                });
+            }
+        } catch (IOException e) {
+            System.err.println("Ошибка соединения с клиентом: " + e.getMessage());
+        } finally {
+            safeClose(clientChannel);
+            System.out.println("Соединение закрыто: " + clientChannel);
+        }
+    }
+
+    //Метод для безопасного закрытия
+    private void safeClose(SocketChannel channel) {
+        try {
             if (channel != null && channel.isOpen()) {
-                System.out.println("Закрытие соединения: " + channel.getRemoteAddress());
                 channel.close();
             }
         } catch (IOException e) {
-            //Игнорируем ошибки при закрытии
         }
-        key.cancel();
     }
 
-    //Останавливает сервер
+    //Метод остановки сервера
     public void stop() {
         running = false;
-        selector.wakeup(); // Прерываем select()
-    }
-
-    //Завершает работу и освобождает ресурсы
-    private void shutdown() {
-        System.out.println("Завершение работы сервера...");
-
-        try {
-            if (selector != null && selector.isOpen()) {
-                selector.close();
-            }
-            if (serverChannel != null && serverChannel.isOpen()) {
-                serverChannel.close();
-            }
-        } catch (IOException e) {
-            System.err.println("Ошибка при закрытии каналов: " + e.getMessage());
-        }
-
-        System.out.println("Сервер остановлен");
-    }
-
-    //Проверяет, работает ли сервер
-    public boolean isRunning() {
-        return running;
     }
 }

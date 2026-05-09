@@ -2,16 +2,16 @@ package server.handler.command.noarg;
 
 import common.request.Request;
 import common.response.Response;
-import server.handler.CollectionManager;
+import server.handler.ICollectionManager; // <-- Используем интерфейс
 import server.handler.command.Command;
 
 //Команда вывода информации о коллекции
 
 public class InfoCommand implements Command {
 
-    private final CollectionManager manager;
+    private final ICollectionManager manager;
 
-    public InfoCommand(CollectionManager manager) {
+    public InfoCommand(ICollectionManager manager) {
         this.manager = manager;
     }
 

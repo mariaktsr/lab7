@@ -15,8 +15,8 @@ public class InputHelper {
         this.scanner = scanner;
     }
 
-    public HumanBeing readHumanBeing(Long existingId) {
-
+    //Считывает данные для создания объекта HumanBeing
+    public HumanBeing readHumanBeing(Long existingId, User owner) {
         String name = readString("Введите имя: ", false);
 
         System.out.println("Введите координаты:");
@@ -33,19 +33,19 @@ public class InputHelper {
 
         Car car = readCar();
 
+        // Создание объекта
         if (existingId != null) {
-            //Для update используем существующий ID и временную дату
+            //Для update используем существующий ID
             return new HumanBeing(
                     existingId, name, coordinates, ZonedDateTime.now(),
                     realHero, hasToothpick, impactSpeed,
-                    weaponType, mood, car
+                    weaponType, mood, car, owner
             );
         } else {
-            //Для add, insert_at (сервер заменит null на сгенерированный)
+            //Для add (ID сгенерирует БД)
             return new HumanBeing(
-                    null, name, coordinates, null,
-                    realHero, hasToothpick, impactSpeed,
-                    weaponType, mood, car
+                    name, coordinates, realHero, hasToothpick, impactSpeed,
+                    weaponType, mood, car, owner
             );
         }
     }

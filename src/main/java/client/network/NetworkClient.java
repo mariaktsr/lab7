@@ -19,8 +19,6 @@ public class NetworkClient {
     private final int port;
     private boolean connected = false;
 
-    private static final int BUFFER_SIZE = 8192;
-
     public NetworkClient(String host, int port) {
         this.host = host;
         this.port = port;

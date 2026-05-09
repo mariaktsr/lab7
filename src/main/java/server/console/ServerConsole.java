@@ -7,7 +7,7 @@ import server.handler.CommandHandler;
 
 import java.util.Scanner;
 
-//Консоль сервера для сохранения коллекции
+//Консоль сервера для административных задач
 //(поддерживает только команду save, exit)
 
 public class ServerConsole implements Runnable {

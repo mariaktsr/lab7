@@ -6,26 +6,34 @@ import client.validation.Validation;
 import common.commands.CommandType;
 import common.model.CommandDescriptor;
 import common.model.HumanBeing;
+import common.model.User;
 import common.request.Request;
 import common.response.Response;
+import common.util.PasswordHasher;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Scanner;
 
-//Чтения команд из консоли
+//Чтение команд из консоли, управление сессией пользователя и формирование запросов
+//Содержит поле currentUser, которое прикрепляется к каждому запросу
 
 public class ConsoleReader {
 
     private final Scanner scanner;
     private final InputHelper inputHelper;
     private final DynamicValidationFactory validationFactory;
+    private final NetworkClient networkClient;
 
-    //Хранит метаданные команд, полученные от сервера
     private Map<String, CommandDescriptor> commandDescriptors = new HashMap<>();
 
-    public ConsoleReader(Scanner scanner) {
+    //Хранит текущего авторизованного пользователя
+    private User currentUser = null;
+
+    public ConsoleReader(Scanner scanner, NetworkClient networkClient) {
         this.scanner = scanner;
+        this.networkClient = networkClient;
         this.inputHelper = new InputHelper(scanner);
         this.validationFactory = new DynamicValidationFactory();
     }
@@ -34,7 +42,7 @@ public class ConsoleReader {
     //Вызывается один раз сразу после подключения
     public boolean fetchCommandMetadata(NetworkClient networkClient) {
         try {
-            // Используем специальную команду для запроса метаданных
+            //Используем специальную команду для запроса метаданных
             Request bootstrap = new Request(CommandType.GET_COMMANDS_METADATA, new String[0]);
             Response response = networkClient.sendRequest(bootstrap);
 
@@ -71,67 +79,93 @@ public class ConsoleReader {
         String[] tokens = line.split("\\s+", 2);
         String cmdName = tokens[0].toLowerCase();
 
-        //проверяем дескриптор от сервера
-        CommandDescriptor descriptor = commandDescriptors.get(cmdName);
-
-        if (descriptor == null) {
-            // Fallback на локальный enum для обратной совместимости
-            try {
-                CommandType type = CommandType.valueOf(cmdName.toUpperCase());
-                if (type.isServerOnly()) {
-                    System.err.println("Команда '" + cmdName + "' доступна только на сервере");
-                    return null;
-                }
-                return processFallback(type, tokens);
-            } catch (IllegalArgumentException e) {
-                System.err.println("Неизвестная команда: " + cmdName);
-                return null;
-            }
-        }
-
-        // 2. Работаем по новой архитектуре
-        if (descriptor.isServerOnly()) {
-            System.err.println("Команда '" + cmdName + "' доступна только на сервере");
-            return null;
-        }
-
-        String[] args = tokens.length > 1 ? new String[]{tokens[1]} : new String[0];
-
-        // Валидация через динамическую фабрику
-        Validation<String[]> validator = validationFactory.createValidator(descriptor);
-        Validation.ValidationError error = validator.validate(args);
-        if (error != null) {
-            System.err.println(error.getMessage());
-            return null;
-        }
-
-        // Формируем Request
         CommandType type;
         try {
             type = CommandType.valueOf(cmdName.toUpperCase());
         } catch (IllegalArgumentException e) {
-            System.err.println("Команда '" + cmdName + "' отсутствует в локальном клиенте. " +
-                    "Для полной поддержки обновите клиент или добавьте команду в CommandType.");
+            System.err.println("Неизвестная команда: " + cmdName);
             return null;
         }
 
-        if (descriptor.isRequiresData()) {
-            return readComplexCommand(type, args);
+        if (type == CommandType.EXIT) {
+            return new Request(type, new String[0]);
         }
 
-        return new Request(type, args);
-    }
+        //Обработка команд авторизации
+        if (type == CommandType.LOGIN || type == CommandType.REGISTER) {
+            handleAuthCommand(type, tokens);
+            return null; //Запрос уже отправлен внутри метода
+        }
 
-    private Request processFallback(CommandType type, String[] tokens) {
+        //Запрет выполнения команд без авторизации
+        if (currentUser == null) {
+            System.err.println("Ошибка: сначала выполните команду 'login' или 'register'.");
+            return null;
+        }
+
+        //Дескриптор и валидация аргументов
+        CommandDescriptor descriptor = commandDescriptors.get(cmdName);
         String[] args = tokens.length > 1 ? new String[]{tokens[1]} : new String[0];
-        if (type.requiresData()) {
-            return readComplexCommand(type, args);
+
+        if (descriptor != null && !descriptor.isServerOnly()) {
+            Validation<String[]> validator = validationFactory.createValidator(descriptor);
+            Validation.ValidationError error = validator.validate(args);
+            if (error != null) {
+                System.err.println(error.getMessage());
+                return null;
+            }
+        } else if (descriptor != null && descriptor.isServerOnly()) {
+            System.err.println("Команда '" + cmdName + "' доступна только на сервере");
+            return null;
         }
-        return new Request(type, args);
+
+        //Формирование запроса
+        if (descriptor != null && descriptor.isRequiresData()) {
+            return readComplexCommand(type, args, currentUser);
+        }
+
+        //Прикрепляем пользователя ко ВСЕМ запросам
+        return new Request(type, args, null, currentUser);
     }
 
-    //Читает сложные команды с вводом данных HumanBeing
-    private Request readComplexCommand(CommandType type, String[] args) {
+    //Интерактивная обработка login/register
+    private void handleAuthCommand(CommandType type, String[] tokens) {
+        System.out.print(" Введите логин: ");
+        String login = scanner.nextLine().trim();
+        System.out.print("Введите пароль: ");
+        String password = scanner.nextLine().trim();
+
+        if (login.isEmpty() || password.isEmpty()) {
+            System.err.println("Логин и пароль не могут быть пустыми");
+            return;
+        }
+
+        String hash = PasswordHasher.hash(password);
+        User authUser = new User(login, hash);
+        Request request = new Request(type, new String[0], null, authUser);
+
+        try {
+            Response response = networkClient.sendRequest(request);
+            if (response.isSuccess()) {
+                System.out.println("Успех: " + response.getMessage());
+                if (type == CommandType.REGISTER) {
+                    currentUser = authUser; //При регистрации сразу становимся пользователем
+                    System.out.println("Добро пожаловать, " + currentUser.getLogin() + "!");
+                } else if (type == CommandType.LOGIN && response.getData(User.class) != null) {
+                    currentUser = response.getData(User.class);
+                    System.out.println("Добро пожаловать, " + currentUser.getLogin() + "!");
+                }
+            } else {
+                System.err.println("Ошибка: " + response.getMessage());
+                currentUser = null;
+            }
+        } catch (IOException e) {
+            System.err.println("Ошибка связи с сервером: " + e.getMessage());
+        }
+    }
+
+    //Чтение сложных команд (add, update, insert_at) с прикреплённым пользователем
+    private Request readComplexCommand(CommandType type, String[] args, User user) {
         try {
             Long existingId = null;
             if (type == CommandType.UPDATE && args.length > 0) {
@@ -146,9 +180,9 @@ public class ConsoleReader {
             }
 
             System.out.println("\nВвод данных элемента:");
-            HumanBeing human = inputHelper.readHumanBeing(existingId);
-
-            return new Request(type, args, human);
+            //Передаём текущего пользователя в InputHelper, чтобы он установил owner в объекте
+            HumanBeing human = inputHelper.readHumanBeing(existingId, user);
+            return new Request(type, args, human, user);
 
         } catch (NumberFormatException e) {
             System.err.println("Ошибка парсинга аргумента: " + e.getMessage());
@@ -163,8 +197,9 @@ public class ConsoleReader {
         return inputHelper;
     }
 
-    // Геттеры для внешних модулей (например, ScriptExecutor)
     public Map<String, CommandDescriptor> getCommandDescriptors() {
         return commandDescriptors;
     }
+
+    public User getCurrentUser() { return currentUser; }
 }

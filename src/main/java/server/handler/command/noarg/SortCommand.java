@@ -1,28 +1,27 @@
 package server.handler.command.noarg;
 
+import common.model.HumanBeing;
 import common.request.Request;
 import common.response.Response;
-import server.handler.CollectionManager;
+import server.handler.ICollectionManager;
 import server.handler.command.Command;
 
 //Команда сортировки коллекции
 
 public class SortCommand implements Command {
+    private final ICollectionManager manager;
 
-    private final CollectionManager manager;
-
-    public SortCommand(CollectionManager manager) {
+    public SortCommand(ICollectionManager manager) {
         this.manager = manager;
     }
 
     @Override
     public Response execute(Request request) {
-        manager.sort();
-        return Response.success("Коллекция отсортирована");
+        return Response.success(manager.getSortedCollection());
     }
 
     @Override
     public String getDescription() {
-        return "отсортировать коллекцию в естественном порядке";
+        return "отсортировать коллекцию по полю name";
     }
 }

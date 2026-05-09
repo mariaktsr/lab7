@@ -3,6 +3,7 @@ package server.handler;
 import common.commands.CommandType;
 import common.model.CommandDescriptor;
 import common.model.ValidatorConfig;
+import server.db.DatabaseManager;
 import server.handler.command.Command;
 import server.handler.command.CommandInvoker;
 import server.handler.command.complex.AddCommand;
@@ -32,12 +33,13 @@ public class CommandRegistry {
     }
 
     private final Map<CommandType, CommandEntry> registry = new EnumMap<>(CommandType.class);
-    private final CollectionManager cm;
-    private final FileManager fm;
+    private final ICollectionManager cm;
+    private final DatabaseManager dbm;
 
-    public CommandRegistry(CollectionManager cm, FileManager fm) {
+    //Конструктор принимает ICollectionManager (интерфейс) вместо конкретного класса
+    public CommandRegistry(ICollectionManager cm, DatabaseManager dbm) {
         this.cm = cm;
-        this.fm = fm;
+        this.dbm = dbm;
         registerDefaults();
     }
 
@@ -52,12 +54,12 @@ public class CommandRegistry {
         register(CommandType.PRINT_FIELD_DESCENDING_MOOD, new PrintFieldDescendingMoodCommand(cm), false, false, 0, List.of(ValidatorConfig.noOp()));
 
         //One-arg
-        register(CommandType.REMOVE_BY_ID, new RemoveByIdCommand(cm), false, false, 1, List.of(
+        register(CommandType.REMOVE_BY_ID, new RemoveByIdCommand(cm, dbm), false, false, 1, List.of(
                 ValidatorConfig.argumentCount("remove_by_id", 1),
                 ValidatorConfig.notEmpty(0),
                 ValidatorConfig.numeric(0)
         ));
-        register(CommandType.REMOVE_AT, new RemoveAtCommand(cm), false, false, 1, List.of(
+        register(CommandType.REMOVE_AT, new RemoveAtCommand(cm, dbm), false, false, 1, List.of(
                 ValidatorConfig.argumentCount("remove_at", 1),
                 ValidatorConfig.notEmpty(0),
                 ValidatorConfig.numeric(0)
@@ -72,18 +74,18 @@ public class CommandRegistry {
         ));
 
         //Complex
-        register(CommandType.ADD, new AddCommand(cm), true, false, 0, List.of(ValidatorConfig.noOp()));
-        register(CommandType.UPDATE, new UpdateCommand(cm), true, false, 1, List.of(
+        register(CommandType.ADD, new AddCommand(cm, dbm), true, false, 0, List.of(ValidatorConfig.noOp()));
+        register(CommandType.UPDATE, new UpdateCommand(cm, dbm), true, false, 1, List.of(
                 ValidatorConfig.argumentCount("update", 1),
                 ValidatorConfig.numeric(0)
         ));
-        register(CommandType.INSERT_AT, new InsertAtCommand(cm), true, false, 1, List.of(
+        register(CommandType.INSERT_AT, new InsertAtCommand(cm, dbm), true, false, 1, List.of(
                 ValidatorConfig.argumentCount("insert_at", 1),
                 ValidatorConfig.numeric(0)
         ));
 
         //Server-only
-        register(CommandType.SAVE_SERVER, new SaveServerCommand(cm, fm), false, true, 0, List.of(ValidatorConfig.noOp()));
+        register(CommandType.SAVE_SERVER, new SaveServerCommand(cm, dbm), false, true, 0, List.of(ValidatorConfig.noOp()));
 
         //Внутренняя (не отдаётся клиенту, не регистрируется в Invoker)
         registry.put(CommandType.GET_COMMANDS_METADATA,

@@ -1,6 +1,7 @@
 package common.request;
 
 import common.commands.CommandType;
+import common.model.User;
 
 import java.io.Serializable;
 
@@ -13,12 +14,20 @@ public class Request implements Serializable {
     private final CommandType commandType;
     private final String[] arguments;
     private final Serializable data;
+    private final User user;
 
+    //Конструктор для команд без данных и пользователя (обратная совместимость)
     public Request(CommandType commandType, String[] arguments) {
-        this(commandType, arguments, null);
+        this(commandType, arguments, null, null);
     }
 
+    //Конструктор для команд с данными, но без пользователя
     public Request(CommandType commandType, String[] arguments, Serializable data) {
+        this(commandType, arguments, data, null);
+    }
+
+    //Полный конструктор с аутентификацией
+    public Request(CommandType commandType, String[] arguments, Serializable data, User user) {
         if (commandType == null) {
             throw new IllegalArgumentException("Тип команды не может быть null");
         }
@@ -29,6 +38,7 @@ public class Request implements Serializable {
             this.arguments = new String[0];
         }
         this.data = data;
+        this.user = user;
     }
 
     public CommandType getCommandType() {
@@ -44,6 +54,9 @@ public class Request implements Serializable {
         }
         return null;
     }
+    public User getUser() {
+        return user;
+    }
 
     public boolean hasData() {
         return data != null;
@@ -51,6 +64,10 @@ public class Request implements Serializable {
 
     @Override
     public String toString() {
-        return "Request{commandType=" + commandType + ", args=" + arguments.length + ", hasData=" + (data != null) + '}';
+        return "Request{commandType=" + commandType +
+                ", args=" + arguments.length +
+                ", hasData=" + (data != null) +
+                ", user=" + (user != null ? user.getLogin() : "null") +
+                '}';
     }
 }

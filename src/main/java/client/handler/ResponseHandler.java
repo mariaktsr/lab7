@@ -1,5 +1,6 @@
 package client.handler;
 
+import common.model.User;
 import common.response.Response;
 
 import java.util.List;
@@ -26,7 +27,10 @@ public class ResponseHandler {
 
         Object data = response.getData(Object.class);
         if (data != null) {
-            System.out.println("Данные ответа: " + data.getClass().getSimpleName());
+            if (data instanceof User) {
+                //Игнорируем вывод объекта User, так как авторизация уже отображена в ConsoleReader
+                return;
+            }
 
             if (data instanceof List) {
                 List<?> list = (List<?>) data;
